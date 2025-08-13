@@ -1,0 +1,738 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Controle de Patrimônio</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://unpkg.com/quagga@0.12.1/dist/quagga.min.js"></script>
+<style>
+  :root{
+    --bg:#0f0f10;
+    --panel:#161616;
+    --muted:#9aa0a6;
+    --accent:#ffffff;
+    --danger:#ff4d4d;
+    --success:#4caf50;
+    --info: #2196F3;
+    --card-shadow: 0 6px 20px rgba(0,0,0,0.6 );
+  }
+  body{
+    margin:0;
+    font-family:Inter, system-ui, sans-serif;
+    background:linear-gradient(180deg, #0b0b0c 0%, #121214 100%);
+    color:var(--accent);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    min-height:100vh;
+  }
+  header{
+    width:100%;
+    padding:40px 16px 8px;
+    text-align:center
+  }
+  h1{
+    margin:0;
+    font-size:34px;
+    letter-spacing:1px;
+    color:var(--accent);
+  }
+  .center-wrap{
+    width:100%;
+    max-width:920px;
+    padding:24px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+  }
+  .search-card{
+    width:100%;
+    background:var(--panel);
+    border-radius:14px;
+    padding:28px;
+    box-shadow:var(--card-shadow);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:18px;
+  }
+  .search-row{
+    width:100%;
+    display:flex;
+    align-items:center;
+    gap:12px;
+    justify-content:center;
+  }
+  .search-input{
+    flex:0 1 520px;
+    max-width:80%;
+    background:#0f1310;
+    border:1px solid rgba(255,255,255,0.04);
+    padding:16px 18px;
+    border-radius:999px;
+    color:var(--accent);
+    font-size:18px;
+    outline:none;
+  }
+  .search-btn{
+    width:60px; height:60px;
+    border-radius:999px;
+    border:none;
+    background:rgba(255,255,255,0.06);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    cursor:pointer;
+    transition:transform .12s ease, background .12s ease;
+  }
+  .search-btn svg{ width:26px; height:26px; fill:var(--accent); }
+  .search-btn:hover{ transform:scale(1.04); background:rgba(255,255,255,0.12); }
+  #resultArea{
+    width:100%;
+    margin-top:22px;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
+  .card-result{
+    background:linear-gradient(180deg,#131313,#151515);
+    border-radius:10px;
+    padding:16px;
+    border:1px solid rgba(255,255,255,0.03);
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    font-size:16px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .card-result-info {
+    flex-grow: 1;
+  }
+  .estado-baixado{ color:var(--danger); font-weight:bold; }
+  .estado-outros{ color:var(--success); font-weight:bold; }
+  .admin-panel{
+    margin-top:18px;
+    width:100%;
+    background:linear-gradient(180deg,#151515,#171717);
+    border-radius:12px;
+    padding:18px;
+    box-shadow:var(--card-shadow);
+    display:none;
+    gap:12px;
+  }
+  .field-row{ display:flex; gap:10px; margin-top:8px; flex-wrap:wrap; }
+  .field{ flex:1; display:flex; flex-direction:column; gap:6px; }
+  input, select, textarea {
+    padding:10px 12px;
+    border-radius:8px;
+    background:#0f1212;
+    color:var(--accent);
+    border:1px solid rgba(255,255,255,0.03);
+    outline:none;
+    font-size:15px;
+  }
+  textarea { resize:vertical; min-height:60px; }
+  .admin-actions{ display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+  .btn{ padding:8px 12px; border-radius:8px; border:none; cursor:pointer; font-weight:600; }
+  .btn-save{ background:var(--success); color:#fff; }
+  .btn-clear{ background:rgba(255,255,255,0.1); color:#fff; }
+  .btn-delete{ background:var(--danger); color:#fff; }
+  .btn-edit{ background:var(--info); color:#fff; }
+  .btn-export{ background:#006400; color:#fff; }
+  .btn-history{ background:#6a0dad; color:#fff; }
+  .modal {
+    position:fixed; inset:0; display:none;
+    align-items:center; justify-content:center;
+    background:rgba(0,0,0,0.7); z-index:60;
+    padding: 16px;
+  }
+  .modal-card{
+    width:100%; max-width:600px; border-radius:12px;
+    padding:24px; background:var(--panel);
+    display:flex; flex-direction:column; gap:10px;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  .history-item {
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    padding: 8px 0;
+    font-size: 14px;
+  }
+  .history-item:last-child { border-bottom: none; }
+  /* Loader */
+  .loader {
+    border: 4px solid rgba(255,255,255,0.1);
+    border-top: 4px solid var(--accent);
+    border-radius: 50%;
+    width: 32px;
+    height: 32px;
+    animation: spin 1s linear infinite;
+    margin: auto;
+  }
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  .card-result-controls { display:flex; flex-wrap: wrap; gap:8px; align-items:center; }
+  .card-result button { padding:6px 10px; font-size:13px; border-radius:8px; }
+  .update-timestamp { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  #scanner-container {
+    width: 100%;
+    height: 200px;
+    position: relative;
+    border: 2px solid var(--accent);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  #scanner-container video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  #scanner-container canvas {
+    display: none;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Controle de Patrimônio</h1>
+</header>
+
+<div class="center-wrap">
+  <div class="search-card">
+    <div class="search-row">
+      <input id="q" class="search-input" placeholder="Digite o ID do patrimônio" />
+      <button id="searchBtn" class="search-btn" title="Buscar">
+        <svg viewBox="0 0 24 24"><path d="M21.53 20.47l-3.66-3.66A8.96 8.96 0 0019 11a9 9 0 10-9 9 8.96 8.96 0 005.81-1.13l3.66 3.66a.75.75 0 001.06-1.06zM4.5 11a6.5 6.5 0 1113 0 6.5 6.5 0 01-13 0z"/></svg>
+      </button>
+    </div>
+    <button id="scanBtn" class="btn btn-export" style="margin-top:12px;">Escanear Código de Barras</button>
+    <div id="scanner-container" style="display:none; position:relative; width:100%; height:200px;">
+      <video id="videoElement" style="width:100%; height:100%; object-fit: cover;"></video>
+      <div style="position:absolute; inset:0; border:4px solid var(--accent); pointer-events:none;"></div>
+    </div>
+    <div id="resultArea"></div>
+    <div id="msgArea"></div>
+  </div>
+
+  <div id="adminPanel" class="admin-panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+      <strong>Painel Administrativo</strong>
+      <button id="btnLogout" class="btn btn-clear">Logout</button>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Patrimônio</label>
+        <input id="fldId" type="text" placeholder="Ex: 12345" />
+      </div>
+      <div class="field">
+        <label>Estado</label>
+        <select id="fldEstado">
+          <option value="Novo">Novo</option>
+          <option value="Usado">Usado</option>
+          <option value="Defeito">Defeito</option>
+          <option value="Baixado">Baixado</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Descrição</label>
+        <input id="fldDesc" type="text" placeholder="Descrição breve" />
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Observações</label>
+        <textarea id="fldObs" placeholder="Detalhes adicionais"></textarea>
+      </div>
+    </div>
+    <div class="admin-actions">
+      <button id="btnSave" class="btn btn-save">Salvar / Adicionar</button>
+      <button id="btnClear" class="btn btn-clear">Limpar</button>
+      <button id="btnDelete" class="btn btn-delete">Excluir</button>
+      <button id="btnExport" class="btn btn-export">Exportar para Excel</button>
+    </div>
+    <div id="adminMsg"></div>
+    <h3>Lista completa de bens (<span id="countPatrimonios">0</span>)</h3>
+    <div id="fullList"></div>
+  </div>
+</div>
+
+<div id="loginModal" class="modal">
+  <div class="modal-card">
+    <h3>Login Administrador</h3>
+    <input id="loginEmail" type="email" placeholder="E-mail" />
+    <input id="loginPass" type="password" placeholder="Senha" />
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button id="btnCancelLogin" class="btn btn-clear">Cancelar</button>
+      <button id="btnLogin" class="btn btn-save">Entrar</button>
+    </div>
+    <div id="loginMsg"></div>
+  </div>
+</div>
+
+<div id="historyModal" class="modal">
+    <div class="modal-card">
+      <h3 id="historyTitle">Histórico de Alterações</h3>
+      <div id="historyContent"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px;">
+        <button id="btnCloseHistory" class="btn btn-clear">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-app.js";
+  import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc, deleteDoc, getDocs, collection, serverTimestamp, query, orderBy, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.4/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyCc5qXUyj0VyN-usMSlSc7mQI_5czFl8Tk",
+    authDomain: "patrimonio-7dadc.firebaseapp.com",
+    projectId: "patrimonio-7dadc",
+    storageBucket: "patrimonio-7dadc.firebasestorage.app",
+    messagingSenderId: "797997217911",
+    appId: "1:797997217911:web:88a509bf5790d6b56fee72",
+    measurementId: "G-WYPEMQNC2T"
+  };
+  const ADMIN_UID = "TIplVdcJD1bdeByzJnA6JExAjMl2";
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  let currentUser = null;
+  let patrimoniosCache = [];
+  let isScanning = false;
+
+  const q = document.getElementById('q');
+  const searchBtn = document.getElementById('searchBtn');
+  const resultArea = document.getElementById('resultArea');
+  const msgArea = document.getElementById('msgArea');
+  const adminPanel = document.getElementById('adminPanel');
+  const fldId = document.getElementById('fldId');
+  const fldEstado = document.getElementById('fldEstado');
+  const fldDesc = document.getElementById('fldDesc');
+  const fldObs = document.getElementById('fldObs');
+  const btnSave = document.getElementById('btnSave');
+  const btnClear = document.getElementById('btnClear');
+  const btnDelete = document.getElementById('btnDelete');
+  const btnExport = document.getElementById('btnExport');
+  const adminMsg = document.getElementById('adminMsg');
+  const fullList = document.getElementById('fullList');
+  const btnLogout = document.getElementById('btnLogout');
+  const countPatrimonios = document.getElementById('countPatrimonios');
+
+  const loginModal = document.getElementById('loginModal');
+  const loginEmail = document.getElementById('loginEmail');
+  const loginPass = document.getElementById('loginPass');
+  const btnLogin = document.getElementById('btnLogin');
+  const btnCancelLogin = document.getElementById('btnCancelLogin');
+  const loginMsg = document.getElementById('loginMsg');
+
+  const historyModal = document.getElementById('historyModal');
+  const historyTitle = document.getElementById('historyTitle');
+  const historyContent = document.getElementById('historyContent');
+  const btnCloseHistory = document.getElementById('btnCloseHistory');
+
+  // Novos elementos para o scanner
+  const scanBtn = document.getElementById('scanBtn');
+  const scannerContainer = document.getElementById('scanner-container');
+
+  function showMsg(area, text, type = 'info') {
+      const color = type === 'success' ? 'var(--success)' : type === 'error' ? 'var(--danger)' : 'var(--accent)';
+      area.innerHTML = `<div style="color: ${color};">${text}</div>`;
+  }
+
+  function clearMsgs() {
+      msgArea.innerHTML = '';
+      adminMsg.innerHTML = '';
+      loginMsg.innerHTML = '';
+  }
+
+  function createLoaderHTML() {
+      return '<div class="loader" style="margin:8px auto;"></div>';
+  }
+
+  searchBtn.addEventListener('click', _handleSearch);
+  q.addEventListener('keydown', e => {
+      if (e.key === 'Enter') _handleSearch();
+  });
+
+  async function _handleSearch() {
+      clearMsgs();
+      resultArea.innerHTML = createLoaderHTML();
+      const term = q.value.trim();
+      if (!term) {
+          resultArea.innerHTML = '';
+          return;
+      }
+      if (term.toLowerCase() === '7k') {
+          loginModal.style.display = 'flex';
+          loginEmail.focus();
+          resultArea.innerHTML = '';
+          return;
+      }
+      try {
+          const snap = await getDoc(doc(db, 'patrimonios', term));
+          if (snap.exists()) {
+              resultArea.innerHTML = '';
+              const card = createCardElement(snap);
+              resultArea.appendChild(card);
+          } else {
+              showMsg(msgArea, 'Patrimônio não encontrado.', 'error');
+              resultArea.innerHTML = '';
+          }
+      } catch (err) {
+          showMsg(msgArea, 'Erro ao buscar: ' + err.message, 'error');
+          resultArea.innerHTML = '';
+      }
+  }
+
+  function createCardElement(docu) {
+      const d = docu.data();
+      const id = docu.id;
+      const estadoClass = d.estado === 'Baixado' ? 'estado-baixado' : 'estado-outros';
+      const card = document.createElement('div');
+      card.className = 'card-result';
+      card.setAttribute('data-id', id);
+
+      const lastUpdateDate = d.lastUpdate?.toDate() ? d.lastUpdate.toDate().toLocaleString('pt-BR') : 'N/A';
+
+      const content = document.createElement('div');
+      content.className = 'card-result-info';
+      content.innerHTML = `
+        <div><strong>Patrimônio:</strong> ${id}</div>
+        <div><strong>Estado:</strong> <span class="${estadoClass}">${d.estado}</span></div>
+        <div><strong>Descrição:</strong> ${d.descricao || ''}</div>
+        <div><strong>Observações:</strong> ${d.observacoes || ''}</div>
+        <div class="update-timestamp"><strong>Última atualização:</strong> ${lastUpdateDate}</div>
+      `;
+
+      const controls = document.createElement('div');
+      controls.className = 'card-result-controls';
+      if (currentUser && currentUser.uid === ADMIN_UID) {
+          const editBtn = document.createElement('button');
+          editBtn.className = 'btn btn-edit';
+          editBtn.textContent = 'Editar';
+          editBtn.addEventListener('click', () => loadForEdit(id));
+
+          const delBtn = document.createElement('button');
+          delBtn.className = 'btn btn-delete';
+          delBtn.textContent = 'Excluir';
+          delBtn.addEventListener('click', () => deleteById(id));
+
+          const historyBtn = document.createElement('button');
+          historyBtn.className = 'btn btn-history';
+          historyBtn.textContent = 'Ver Histórico';
+          historyBtn.addEventListener('click', () => showHistory(id));
+
+          controls.appendChild(editBtn);
+          controls.appendChild(delBtn);
+          controls.appendChild(historyBtn);
+      }
+
+      card.appendChild(content);
+      if (controls.hasChildNodes()) {
+          card.appendChild(controls);
+      }
+
+      return card;
+  }
+
+  async function loadFullList() {
+      fullList.innerHTML = createLoaderHTML();
+      try {
+          const snap = await getDocs(collection(db, 'patrimonios'));
+          fullList.innerHTML = '';
+
+          const docs = snap.docs.sort((a, b) => {
+              const dateA = a.data().lastUpdate?.toDate() || 0;
+              const dateB = b.data().lastUpdate?.toDate() || 0;
+              return dateB - dateA;
+          });
+
+          patrimoniosCache = docs.map(doc => ({
+              id: doc.id,
+              ...doc.data()
+          }));
+          countPatrimonios.textContent = docs.length;
+          docs.forEach(docu => {
+              const card = createCardElement(docu);
+              fullList.appendChild(card);
+          });
+      } catch (err) {
+          fullList.innerHTML = 'Erro ao carregar lista: ' + err.message;
+      }
+  }
+
+  async function loadForEdit(id) {
+      try {
+          const snap = await getDoc(doc(db, 'patrimonios', id));
+          if (!snap.exists()) {
+              showMsg(adminMsg, '❌ Patrimônio não encontrado.', 'error');
+              return;
+          }
+          const d = snap.data();
+          fldId.value = id;
+          fldDesc.value = d.descricao || '';
+          fldObs.value = d.observacoes || '';
+          fldEstado.value = d.estado || 'Novo';
+          fldId.readOnly = true;
+          showMsg(adminMsg, `✏️ Dados do patrimônio ${id} carregados para edição.`);
+          window.scrollTo({
+              top: 0,
+              behavior: 'smooth'
+          });
+          fldDesc.focus();
+      } catch (e) {
+          showMsg(adminMsg, 'Erro: ' + e.message, 'error');
+      }
+  }
+
+  async function deleteById(id) {
+      if (!confirm(`Tem certeza que deseja excluir o patrimônio ${id}? Esta ação não pode ser desfeita.`)) return;
+      try {
+          await deleteDoc(doc(db, 'patrimonios', id));
+
+          const cardInList = fullList.querySelector(`div[data-id="${id}"]`);
+          if (cardInList) cardInList.remove();
+          const cardInResult = resultArea.querySelector(`div[data-id="${id}"]`);
+          if (cardInResult) cardInResult.remove();
+
+          patrimoniosCache = patrimoniosCache.filter(p => p.id !== id);
+          countPatrimonios.textContent = patrimoniosCache.length;
+          showMsg(adminMsg, '🗑️ Patrimônio excluído com sucesso.', 'success');
+          if (fldId.value === id) {
+              btnClear.click();
+          }
+      } catch (e) {
+          showMsg(adminMsg, 'Erro ao excluir: ' + e.message, 'error');
+      }
+  }
+
+  btnLogin.addEventListener('click', async () => {
+      try {
+          await signInWithEmailAndPassword(auth, loginEmail.value, loginPass.value);
+          loginModal.style.display = 'none';
+          q.value = '';
+      } catch (e) {
+          loginMsg.textContent = e.message;
+      }
+  });
+  btnCancelLogin.addEventListener('click', () => loginModal.style.display = 'none');
+  btnLogout.addEventListener('click', () => signOut(auth));
+
+  onAuthStateChanged(auth, user => {
+      currentUser = user;
+      if (user && user.uid === ADMIN_UID) {
+          adminPanel.style.display = 'block';
+          loadFullList();
+      } else {
+          adminPanel.style.display = 'none';
+      }
+      if (resultArea.querySelector('.card-result')) {
+          _handleSearch();
+      }
+  });
+
+  // --- Funções do Painel Admin ---
+  btnSave.addEventListener('click', async () => {
+      const id = fldId.value.trim();
+      const desc = fldDesc.value.trim();
+      const estado = fldEstado.value;
+      const obs = fldObs.value.trim();
+
+      if (!id) return showMsg(adminMsg, '⚠️ O campo "Patrimônio" é obrigatório.', 'error');
+      if (!desc) return showMsg(adminMsg, '⚠️ O campo "Descrição" é obrigatório.', 'error');
+
+      try {
+          // *** INÍCIO DA VERSÃO FINAL E CORRIGIDA ***
+          const batch = writeBatch(db);
+
+          // Define a referência para o documento principal
+          const docRef = doc(db, 'patrimonios', id);
+          const dataToSave = {
+              descricao: desc,
+              estado: estado,
+              observacoes: obs,
+              lastUpdate: serverTimestamp()
+          };
+          // Usa 'set' com 'merge' para criar ou atualizar o documento
+          batch.set(docRef, dataToSave, {
+              merge: true
+          });
+
+          // Define a referência para o novo documento de histórico
+          const historyRef = doc(collection(db, 'patrimonios', id, 'historico'));
+          const logMessage = `Dados salvos. Estado: ${estado}.`;
+          batch.set(historyRef, {
+              timestamp: serverTimestamp(),
+              user: currentUser.email,
+              action: logMessage
+          });
+
+          // Executa todas as operações no lote
+          await batch.commit();
+          // *** FIM DA VERSÃO FINAL E CORRIGIDA ***
+
+          showMsg(adminMsg, '✅ Salvo com sucesso!', 'success');
+          loadFullList();
+
+          if (resultArea.querySelector(`div[data-id="${id}"]`) || q.value.trim() === id) {
+              _handleSearch();
+          }
+
+          btnClear.click();
+
+      } catch (error) {
+          showMsg(adminMsg, `❌ Erro ao salvar: ${error.message}`, 'error');
+      }
+  });
+
+  btnDelete.addEventListener('click', async () => {
+      const id = fldId.value.trim();
+      if (!id) return showMsg(adminMsg, '⚠️ Informe o ID do patrimônio para excluir.', 'error');
+      deleteById(id);
+  });
+
+  btnClear.addEventListener('click', () => {
+      fldId.value = '';
+      fldId.readOnly = false;
+      fldDesc.value = '';
+      fldObs.value = '';
+      fldEstado.value = 'Novo';
+      clearMsgs();
+  });
+
+  btnExport.addEventListener('click', () => {
+      if (patrimoniosCache.length === 0) {
+          showMsg(adminMsg, 'Não há dados para exportar.', 'error');
+          return;
+      }
+      const dataToExport = patrimoniosCache.map(p => ({
+          'Patrimônio': p.id,
+          'Estado': p.estado,
+          'Descrição': p.descricao,
+          'Observações': p.observacoes,
+          'Última Atualização': p.lastUpdate ? p.lastUpdate.toDate().toLocaleString('pt-BR') : 'N/A'
+      }));
+
+      const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, "Patrimônios");
+      XLSX.writeFile(workbook, "ControleDePatrimonio.xlsx");
+      showMsg(adminMsg, 'Exportado com sucesso!', 'success');
+  });
+
+  async function showHistory(id) {
+      historyTitle.textContent = `Histórico do Patrimônio: ${id}`;
+      historyContent.innerHTML = createLoaderHTML();
+      historyModal.style.display = 'flex';
+
+      try {
+          const historyCol = collection(db, 'patrimonios', id, 'historico');
+          const q = query(historyCol, orderBy('timestamp', 'desc'));
+          const historySnap = await getDocs(q);
+
+          if (historySnap.empty) {
+              historyContent.innerHTML = 'Nenhum histórico encontrado para este item.';
+              return;
+          }
+
+          historyContent.innerHTML = '';
+          historySnap.forEach(doc => {
+              const data = doc.data();
+              const item = document.createElement('div');
+              item.className = 'history-item';
+              item.innerHTML = `
+                  <strong>Data:</strong> ${data.timestamp.toDate().toLocaleString('pt-BR')}
+                  <strong>Usuário:</strong> ${data.user}
+                  <strong>Ação:</strong> ${data.action}
+              `;
+              historyContent.appendChild(item);
+          });
+      } catch (err) {
+          historyContent.innerHTML = `Erro ao carregar histórico: ${err.message}`;
+      }
+  }
+  btnCloseHistory.addEventListener('click', () => historyModal.style.display = 'none');
+
+  // --- Lógica do Scanner ---
+  scanBtn.addEventListener('click', () => {
+      if (isScanning) {
+          stopScanner();
+      } else {
+          startScanner();
+      }
+  });
+
+  function startScanner() {
+      isScanning = true;
+      scannerContainer.style.display = 'block';
+      scanBtn.textContent = 'Parar Scanner';
+      scanBtn.classList.remove('btn-export');
+      scanBtn.classList.add('btn-delete');
+
+      // Inicializa o QuaggaJS
+      Quagga.init({
+          inputStream: {
+              name: "Live",
+              type: "LiveStream",
+              target: scannerContainer,
+              constraints: {
+                  width: { min: 640 },
+                  height: { min: 480 },
+                  facingMode: "environment" // Usa a câmera traseira do celular
+              },
+          },
+          decoder: {
+              readers: ["code_128_reader", "ean_reader", "upc_reader", "code_39_reader"] // Tipos de códigos a serem lidos
+          },
+      }, (err) => {
+          if (err) {
+              console.error("Erro ao inicializar o Quagga:", err);
+              showMsg(msgArea, 'Erro ao iniciar o scanner. Verifique se o navegador tem permissão para usar a câmera.', 'error');
+              stopScanner();
+              return;
+          }
+          Quagga.start();
+          showMsg(msgArea, 'Scanner iniciado. Aponte a câmera para o código de barras.', 'info');
+      });
+
+      Quagga.onDetected((result) => {
+          const code = result.codeResult.code;
+          
+          if(currentUser && currentUser.uid === ADMIN_UID){
+              fldId.value = code;
+              stopScanner();
+              fldDesc.focus();
+              showMsg(adminMsg, `✅ Código de barras lido! Preencha os detalhes do patrimônio ${code}.`, 'success');
+          } else {
+              q.value = code;
+              _handleSearch();
+              stopScanner();
+              showMsg(msgArea, `✅ Código de barras lido. Buscando patrimônio ${code}...`, 'success');
+          }
+      });
+  }
+
+  function stopScanner() {
+      if (isScanning) {
+          Quagga.stop();
+          isScanning = false;
+          scannerContainer.style.display = 'none';
+          scanBtn.textContent = 'Escanear Código de Barras';
+          scanBtn.classList.remove('btn-delete');
+          scanBtn.classList.add('btn-export');
+          showMsg(msgArea, 'Scanner parado.');
+      }
+  }
+</script>
+</body>
+</html>
